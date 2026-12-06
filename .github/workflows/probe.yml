@@ -1,0 +1,31 @@
+on: { push: {} }
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      plan_a: ${{ steps.p.outputs.plan_a }}
+    steps:
+      - id: p
+        run: '[ "${{ github.event.head_commit.message }}" = "crash" ] && exit 3; echo plan_a=skip >> "$GITHUB_OUTPUT"'
+  a:
+    needs: [plan]
+    if: ${{ !cancelled() && needs.plan.outputs.plan_a != 'skip' }}
+    runs-on: ubuntu-latest
+    outputs:
+      unplanned: ${{ needs.plan.outputs.plan_a == '' && 'true' || '' }}
+    steps: [{ run: echo a }]
+  b:
+    needs: [plan]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    outputs:
+      unplanned: ${{ needs.plan.outputs.plan_b == 'never' && 'true' || '' }}
+    steps: [{ run: echo b }]
+  gate:
+    needs: [a, b]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - if: ${{ contains(needs.*.outputs.unplanned, 'true') }}
+        run: echo "::warning title=probe::unplanned"
+      - run: echo 'a=${{ needs.a.result }} unplanned=${{ toJSON(needs.*.outputs.unplanned) }}'
